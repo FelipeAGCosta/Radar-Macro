@@ -23,12 +23,19 @@ dev = [
     "respx>=0.22",
     "ruff>=0.17",
 ]
+# Só para o teste de carregamento das DAGs. A mesma versão da imagem Docker, instalada com
+# as constraints oficiais do Airflow. O Airflow não roda no Windows fora do Docker.
+airflow = [
+    "apache-airflow==3.4.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# As DAGs importam bcb_tasks pelo nome, como dentro do Airflow, que põe dags/ no caminho.
+pythonpath = ["dags"]
 addopts = "-ra --import-mode=importlib"
 
 [tool.ruff]
