@@ -6,7 +6,8 @@ import pytest
 import respx
 
 from radar_macro.cliente_sgs import ClienteSGS, ErroSGS
-from radar_macro.extract import extrair, main
+from radar_macro.extract import extrair, main, salvar_bruto
+from radar_macro.janelas import Janela
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 URL_CDI = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados"
@@ -100,6 +101,37 @@ def test_erro_em_uma_janela_interrompe_e_mantem_as_anteriores(api, cliente, tmp_
         extrair(cliente, 12, date(2000, 1, 1), date(2026, 12, 1), tmp_path, HOJE)
 
     assert [arquivo.name for arquivo in tmp_path.rglob("*.json")] == ["2000-01-01_2009-12-31.json"]
+
+
+def test_falha_na_primeira_janela_nao_deixa_pasta_vazia(api, cliente, tmp_path):
+    api.get(URL_CDI).mock(return_value=httpx.Response(406, content=JANELA_GRANDE_DEMAIS))
+
+    with pytest.raises(ErroSGS):
+        extrair(cliente, 12, date(2026, 11, 1), date(2026, 11, 30), tmp_path, HOJE)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_salvar_bruto_grava_no_layout_e_devolve_o_caminho(tmp_path):
+    janela = Janela(date(2026, 11, 1), date(2026, 11, 30))
+
+    arquivo = salvar_bruto(tmp_path, 12, HOJE, janela, CDI_DE_NOVEMBRO)
+
+    assert arquivo == (
+        tmp_path / "sgs" / "serie=12" / "extraido_em=2026-12-10" / "2026-11-01_2026-11-30.json"
+    )
+    assert arquivo.read_bytes() == CDI_DE_NOVEMBRO
+
+
+def test_salvar_bruto_de_novo_reescreve_o_mesmo_arquivo(tmp_path):
+    janela = Janela(date(2026, 11, 1), date(2026, 11, 30))
+
+    primeiro = salvar_bruto(tmp_path, 12, HOJE, janela, b"[]")
+    segundo = salvar_bruto(tmp_path, 12, HOJE, janela, CDI_DE_NOVEMBRO)
+
+    assert primeiro == segundo
+    assert list(tmp_path.rglob("*.json")) == [segundo]
+    assert segundo.read_bytes() == CDI_DE_NOVEMBRO
 
 
 def test_comando_completo_devolve_zero_e_grava_na_saida(api, tmp_path):

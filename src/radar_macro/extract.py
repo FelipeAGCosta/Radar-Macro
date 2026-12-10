@@ -5,23 +5,28 @@ from datetime import date
 from pathlib import Path
 
 from radar_macro.cliente_sgs import ClienteSGS, ErroSGS
-from radar_macro.janelas import gerar_janelas
+from radar_macro.janelas import Janela, gerar_janelas
 
 logger = logging.getLogger(__name__)
+
+
+def salvar_bruto(saida: Path, serie: int, extraido_em: date, janela: Janela, corpo: bytes) -> Path:
+    """Grava o corpo de uma janela em sgs/serie=N/extraido_em=data/ e devolve o caminho."""
+    pasta = saida / "sgs" / f"serie={serie}" / f"extraido_em={extraido_em.isoformat()}"
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivo = pasta / f"{janela.inicio.isoformat()}_{janela.fim.isoformat()}.json"
+    arquivo.write_bytes(corpo)
+    return arquivo
 
 
 def extrair(
     cliente: ClienteSGS, serie: int, inicio: date, fim: date, saida: Path, extraido_em: date
 ) -> list[Path]:
     """Baixa a série janela por janela e grava o JSON bruto de cada uma em um arquivo."""
-    pasta = saida / "sgs" / f"serie={serie}" / f"extraido_em={extraido_em.isoformat()}"
-    pasta.mkdir(parents=True, exist_ok=True)
-
     arquivos = []
     for janela in gerar_janelas(inicio, fim):
         resposta = cliente.buscar(serie, janela.inicio, janela.fim)
-        arquivo = pasta / f"{janela.inicio.isoformat()}_{janela.fim.isoformat()}.json"
-        arquivo.write_bytes(resposta.corpo)
+        arquivo = salvar_bruto(saida, serie, extraido_em, janela, resposta.corpo)
         arquivos.append(arquivo)
         logger.info(
             "série %s, %s a %s: %d pontos em %s",
