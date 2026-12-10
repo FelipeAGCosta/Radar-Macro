@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Scripts de shell quebram com CRLF
+*.sh text eol=lf

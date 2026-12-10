@@ -1,0 +1,63 @@
+# Registro de decisões
+
+Cada decisão técnica relevante ganha uma entrada curta aqui, no mesmo PR da mudança. Decisão revista não é apagada: entra uma nova entrada dizendo qual ela substitui.
+
+Modelo:
+
+```
+## NNN — Título (AAAA-MM-DD)
+
+- Contexto: o problema ou a restrição.
+- Decisão: o que foi escolhido.
+- Alternativas: o que foi considerado e por que ficou de fora.
+- Consequência: o que muda daqui para frente, inclusive o lado ruim.
+```
+
+## 001 — Custo zero na AWS (2026-12-10)
+
+- Contexto: é um projeto de estudo, com volume pequeno, e não deve gerar conta no fim do mês.
+- Decisão: usar só recursos cobertos pelo free tier. Ficam vetados NAT Gateway e Multi-AZ, que são cobrados por hora desde o primeiro minuto.
+- Alternativas: aceitar um custo mensal baixo. Descartado porque o objetivo é aprender o fluxo, e nenhum dos recursos pagos é necessário para isso.
+- Consequência: a rede terá de funcionar sem NAT e o banco fica em uma única zona, sem réplica. Os limites do free tier dependem da conta, então precisam ser conferidos no console de Billing antes de criar o primeiro recurso.
+
+## 002 — Airflow local em Docker (2026-12-10)
+
+- Contexto: o pipeline precisa de um orquestrador para agendar e encadear as etapas.
+- Decisão: rodar o Airflow na própria máquina, em contêineres Docker.
+- Alternativas: MWAA, o Airflow gerenciado da AWS. Descartado porque cobra por hora de ambiente ligado e não tem free tier.
+- Consequência: o pipeline só roda com a máquina ligada e o Docker em execução. Para o volume e o objetivo do projeto, isso basta.
+
+## 003 — Segredos em `.env` local (2026-12-10)
+
+- Contexto: o projeto vai precisar de credenciais da AWS e da senha do banco.
+- Decisão: guardar os valores em um arquivo `.env` local, ignorado pelo Git. O repositório leva só o `.env.example`, com os nomes das variáveis.
+- Alternativas: AWS Secrets Manager. Descartado porque cobra por segredo armazenado.
+- Consequência: não há rotação automática nem cofre central; quem clonar o repositório cria o próprio `.env`. O `.gitignore` também bloqueia estado e variáveis do Terraform (`*.tfstate*`, `*.tfvars`) e arquivos de chave.
+
+## 004 — Pastas separadas por tipo de artefato (2026-12-10)
+
+- Contexto: o repositório vai misturar Python, SQL, Terraform e DAGs.
+- Decisão: uma pasta na raiz para cada tipo: `dags/`, `src/`, `tests/`, `infra/` e `sql/`.
+- Alternativas: tudo dentro de um pacote Python único. Descartado porque Terraform e SQL não são código Python, e o Airflow espera encontrar as DAGs em uma pasta própria.
+- Consequência: cada ferramenta aponta para a sua pasta. A organização interna de `src/` fica para quando houver código.
+
+## 005 — Mudanças por branch e PR com squash (2026-12-10)
+
+- Contexto: o histórico da `main` faz parte do portfólio e precisa ser fácil de ler.
+- Decisão: toda mudança relevante sai de uma branch (`feat/`, `fix/`, `docs/` ou `chore/`), com commits no padrão Conventional Commits, e entra na `main` por PR com squash.
+- Alternativas: commitar direto na `main`. Descartado porque mistura etapas e não deixa registro do que cada entrega continha.
+- Consequência: a `main` fica com um commit por PR. Os commits intermediários continuam visíveis na página do PR.
+
+## 006 — Python 3.12 em venv (2026-12-10)
+
+- Contexto: o projeto precisa de uma versão de Python fixa, igual na máquina e no CI, e a versão do Airflow prevista pede 3.11 ou mais nova.
+- Decisão: Python 3.12 em um ambiente virtual `.venv`, com as dependências declaradas no `pyproject.toml`.
+- Alternativas: `uv`, que é mais rápido e gera arquivo de lock. Ficou de fora por ser mais uma ferramenta para instalar e aprender; o `venv` já vem com o Python.
+- Consequência: sem arquivo de lock, duas instalações em datas diferentes podem pegar versões diferentes das dependências. Se isso causar problema, a decisão é revista.
+
+## 007 — Pacote em `src/`, ruff, pytest e CI desde o início (2026-12-10)
+
+- Contexto: a lógica do pipeline precisa ser testável fora do Airflow, e erro de estilo ou de teste deve aparecer antes do merge.
+- Decisão: o código fica no pacote `radar_macro`, dentro de `src/`, instalado em modo editável. O ruff faz o lint, o pytest roda os testes, e o GitHub Actions executa os dois em todo PR e em todo push na `main`.
+- Alternativas: módulos soltos na raiz, descartado porque os testes importariam a pasta e não o pacote instalado, o que esconde erro de empacotamento. flake8 com isort, descartado porque o ruff cobre os dois em uma ferramenta só.
+- Consequência: é preciso rodar `pip install -e ".[dev]"` antes dos testes. O CI não tem credencial da AWS, então nada que dependa da nuvem roda nele.

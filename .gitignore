@@ -1,0 +1,43 @@
+# Segredos locais
+.env
+.env.*
+!.env.example
+
+# Terraform: estado e variáveis podem conter segredos e IDs da conta
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+
+# Chaves e credenciais AWS
+*.pem
+*.ppk
+.aws/
+*accessKeys*.csv
+*credentials*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Airflow local
+logs/
+airflow.db
+airflow-webserver.pid
+
+# Editor e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+.DS_Store
