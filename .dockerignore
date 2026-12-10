@@ -1,0 +1,8 @@
+# Lista de permissão: a imagem só recebe o que está liberado abaixo.
+# O resto da pasta (arquivo de variáveis, dados baixados, .git, .venv) nunca é enviado ao Docker.
+*
+!pyproject.toml
+!README.md
+!src/
+**/__pycache__/
+**/*.egg-info/
