@@ -1,0 +1,22 @@
+name: radar-macro
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${PGUSER:?defina PGUSER no arquivo .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?defina PGPASSWORD no arquivo .env}
+      POSTGRES_DB: ${PGDATABASE:?defina PGDATABASE no arquivo .env}
+    ports:
+      # Só a própria máquina alcança o banco; a porta 5432 fica livre para outro Postgres.
+      - "127.0.0.1:${PGPORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
