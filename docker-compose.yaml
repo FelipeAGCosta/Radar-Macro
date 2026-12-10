@@ -17,9 +17,15 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?defina AIRFLOW_JWT_SECRET no arquivo .env}
     AIRFLOW__API_AUTH__JWT_ISSUER: airflow
+    # O Airflow lê AIRFLOW_CONN_<id> como uma conexão e AIRFLOW_VAR_<nome> como uma variável.
+    # As DAGs pedem "radar_postgres" e "radar_raw_dir" pelo nome, sem conhecer endereço nem senha.
+    # O host é o nome do serviço: dentro da rede do Compose o banco atende em postgres:5432.
+    AIRFLOW_CONN_RADAR_POSTGRES: '{"conn_type": "postgres", "host": "postgres", "port": 5432, "login": "${PGUSER}", "password": "${PGPASSWORD}", "schema": "${PGDATABASE}"}'
+    AIRFLOW_VAR_RADAR_RAW_DIR: /opt/airflow/data/raw
   volumes:
     - ./dags:/opt/airflow/dags:ro
     - ./src:/opt/radar-macro/src:ro
+    - ./data:/opt/airflow/data
     - airflow-logs:/opt/airflow/logs
   depends_on: &airflow-common-depends-on
     airflow-db:
