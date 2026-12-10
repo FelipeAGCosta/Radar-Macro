@@ -61,3 +61,10 @@ Modelo:
 - Decisão: o código fica no pacote `radar_macro`, dentro de `src/`, instalado em modo editável. O ruff faz o lint, o pytest roda os testes, e o GitHub Actions executa os dois em todo PR e em todo push na `main`.
 - Alternativas: módulos soltos na raiz, descartado porque os testes importariam a pasta e não o pacote instalado, o que esconde erro de empacotamento. flake8 com isort, descartado porque o ruff cobre os dois em uma ferramenta só.
 - Consequência: é preciso rodar `pip install -e ".[dev]"` antes dos testes. O CI não tem credencial da AWS, então nada que dependa da nuvem roda nele.
+
+## 008 — Fixtures com respostas reais da API SGS (2026-12-10)
+
+- Contexto: os testes do extrator precisam de exemplos da resposta da API, e o formato descrito na documentação ainda não tinha sido conferido na prática.
+- Decisão: chamar a API de verdade uma vez para as séries 11, 12, 433 e 1, gravar as respostas pequenas em `tests/fixtures/` sem editar e fazer os testes lerem esses arquivos. As respostas de erro (período sem valores, série inexistente, janela acima de 10 anos) também foram gravadas.
+- Alternativas: escrever os exemplos à mão, descartado porque o teste passaria a conferir o que se imagina da API e não o que ela devolve. Chamar a API dentro dos testes, descartado porque o CI falharia sempre que o BCB estivesse lento ou fora do ar.
+- Consequência: os testes rodam sem rede e dão sempre o mesmo resultado. Em troca, não percebem se o BCB mudar o formato; para isso é preciso regravar os arquivos. O que as chamadas mostraram está em `tests/fixtures/README.md`.
