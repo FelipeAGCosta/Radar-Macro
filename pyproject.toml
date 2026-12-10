@@ -11,12 +11,14 @@ requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Felipe Costa" }]
 dependencies = [
+    "httpx>=0.28",
     "pydantic>=2.14",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=9.0",
+    "respx>=0.22",
     "ruff>=0.17",
 ]
 
