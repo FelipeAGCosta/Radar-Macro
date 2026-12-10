@@ -17,6 +17,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?defina AIRFLOW_JWT_SECRET no arquivo .env}
     AIRFLOW__API_AUTH__JWT_ISSUER: airflow
+    # O relógio da máquina virtual do Docker Desktop é corrigido aos saltos. Um salto para trás
+    # maior que a tolerância padrão, de 10 segundos, faz o api-server recusar o token de uma
+    # task como "emitido no futuro".
+    AIRFLOW__API_AUTH__JWT_LEEWAY: "60"
     # O Airflow lê AIRFLOW_CONN_<id> como uma conexão e AIRFLOW_VAR_<nome> como uma variável.
     # As DAGs pedem "radar_postgres" e "radar_raw_dir" pelo nome, sem conhecer endereço nem senha.
     # O host é o nome do serviço: dentro da rede do Compose o banco atende em postgres:5432.
