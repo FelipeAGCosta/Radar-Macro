@@ -251,9 +251,16 @@ A primeira vez baixa a imagem do Airflow e leva alguns minutos. O `ps` deve most
 | `airflow-db` | PostgreSQL com os metadados do Airflow, separado do banco de dados do projeto |
 | `postgres` | O banco de dados do projeto, da seção "Banco local" |
 
-A imagem do Airflow é estendida pelo `Dockerfile`, que instala o pacote `radar_macro`. As pastas `dags/` e `src/` são montadas nos contêineres: editar uma DAG ou o código do pacote não exige reconstruir a imagem. Mudar as dependências no `pyproject.toml` exige (`docker compose build`).
+A imagem do Airflow é estendida pelo `Dockerfile`, que instala o pacote `radar_macro`. As pastas `dags/`, `src/` e `data/` são montadas nos contêineres: editar uma DAG ou o código do pacote não exige reconstruir a imagem, e o que uma DAG gravar em `data/` aparece na sua máquina. Mudar as dependências no `pyproject.toml` exige (`docker compose build`).
 
-Dentro dos contêineres, o banco de dados do projeto é alcançado em `postgres:5432`, e não em `127.0.0.1:5433`, que é o endereço visto pela sua máquina.
+As DAGs não conhecem endereço, senha nem pasta. Elas pedem ao Airflow, pelo nome, uma conexão e uma variável, que o Compose entrega aos contêineres como variáveis de ambiente:
+
+| Nome no Airflow | Variável de ambiente | O que é |
+|---|---|---|
+| Conexão `radar_postgres` | `AIRFLOW_CONN_RADAR_POSTGRES` | O banco de dados do projeto. É montada com `PGUSER`, `PGPASSWORD` e `PGDATABASE` do `.env`. O endereço é `postgres:5432`, o do banco dentro da rede do Compose, e não `127.0.0.1:5433`, que é o visto pela sua máquina |
+| Variável `radar_raw_dir` | `AIRFLOW_VAR_RADAR_RAW_DIR` | A pasta do dado bruto dentro do contêiner: `/opt/airflow/data/raw`, que é a `data/raw/` do projeto |
+
+Isso não pede nenhuma linha nova no `.env`. A senha do banco não pode ter aspas duplas nem barra invertida, porque a conexão é escrita em JSON. Conexão e variável definidas assim não aparecem nas telas de conexões e de variáveis da interface: essas telas só listam o que está guardado no banco de metadados.
 
 Os serviços voltam sozinhos quando o Docker Desktop é aberto. Para parar tudo, `docker compose down`.
 
