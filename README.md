@@ -36,7 +36,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
 | CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
-| Banco local e carga idempotente | Planejado |
+| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker. Migrações, carga e checks de qualidade ainda planejados |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
@@ -107,6 +107,31 @@ data/raw/sgs/serie=12/extraido_em=2026-12-10/2020-01-01_2026-12-01.json
 ```
 
 A pasta `data/` fica fora do Git. Erro passageiro da API (429, 5xx ou timeout) é tentado até 4 vezes, com espera crescente entre as tentativas. Se a extração falhar, o comando termina com código de saída 1.
+
+### Banco local
+
+Um PostgreSQL 16 em Docker, na porta 5433 da própria máquina. Precisa do Docker Desktop aberto.
+
+Crie um arquivo `.env` na raiz do projeto com as variáveis abaixo e escolha uma senha. O arquivo fica fora do Git.
+
+```
+PGHOST=localhost
+PGPORT=5433
+PGUSER=radar
+PGPASSWORD=
+PGDATABASE=radar_macro
+```
+
+Depois:
+
+```
+docker compose up -d --wait
+docker compose ps
+```
+
+O `ps` deve mostrar o serviço `postgres` como `healthy`. Para parar, `docker compose down`: os dados ficam guardados em um volume do Docker e voltam no próximo `up`.
+
+Usuário, senha e nome do banco valem só na primeira vez que o banco é criado. Mudar esses valores depois não altera um banco que já existe.
 
 ## Licença
 
