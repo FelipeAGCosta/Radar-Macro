@@ -94,7 +94,7 @@ python -m radar_macro.extract --serie 12 --inicio 2000-01-01 --fim 2026-12-01 --
 
 | Opção | O que é |
 |---|---|
-| `--serie` | Código da série no SGS: 11 (Selic), 12 (CDI), 433 (IPCA) ou 1 (dólar comercial, venda) |
+| `--serie` | Código da série no SGS. As do projeto: 11 (Selic), 12 (CDI), 433 (IPCA) e 1 (dólar comercial, venda) |
 | `--inicio` e `--fim` | Período, em `aaaa-mm-dd`, com as duas datas incluídas |
 | `--saida` | Pasta onde os arquivos são gravados |
 
@@ -106,7 +106,7 @@ data/raw/sgs/serie=12/extraido_em=2026-12-10/2010-01-01_2019-12-31.json
 data/raw/sgs/serie=12/extraido_em=2026-12-10/2020-01-01_2026-12-01.json
 ```
 
-A pasta `data/` fica fora do Git. Erro passageiro da API (429, 5xx ou timeout) é repetido até 4 vezes, com espera crescente. Se a extração falhar, o comando termina com código de saída 1.
+A pasta `data/` fica fora do Git. Erro passageiro da API (429, 5xx ou timeout) é tentado até 4 vezes, com espera crescente entre as tentativas. Se a extração falhar, o comando termina com código de saída 1.
 
 ## Licença
 
