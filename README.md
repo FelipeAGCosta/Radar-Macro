@@ -2,7 +2,7 @@
 
 Pipeline de dados de estudo com indicadores públicos do Banco Central do Brasil: Selic, CDI, IPCA e câmbio.
 
-> **Em construção.** Hoje existe a fundação do repositório (Marco 0): estrutura de pastas, pacote Python, lint, um teste trivial e CI. Nenhuma etapa do pipeline foi implementada ainda. Este README separa o que é plano do que já funciona.
+> **Em construção.** Hoje existem a fundação do repositório (Marco 0) e o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local. Banco de dados, Airflow, AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
 
 ## Objetivo
 
@@ -33,9 +33,9 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | Etapa | Estado |
 |---|---|
 | Estrutura do repositório | Implementado |
-| Pacote Python `radar_macro`, ruff e pytest | Implementado (só um teste trivial) |
+| Pacote Python `radar_macro`, ruff e pytest | Implementado |
 | CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
-| Extração da API SGS | Planejado |
+| Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
 | Banco local e carga idempotente | Planejado |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
@@ -53,13 +53,14 @@ A tabela é atualizada no mesmo PR que entrega cada etapa.
 | `sql/migrations/` | Scripts SQL que criam schemas e tabelas |
 | `sql/marts/` | Views da camada analítica, uma por arquivo |
 | `tests/unit/` | Testes unitários |
+| `tests/fixtures/` | Respostas reais da API SGS usadas nos testes |
 | `tests/integration/` | Testes contra um PostgreSQL de verdade |
 | `tests/dags/` | Testes de carregamento das DAGs |
 | `infra/terraform/` | Infraestrutura na AWS |
 | `powerbi/` | Arquivo `.pbix` e capturas do painel |
 | `docs/` | Contexto, arquitetura e registro de decisões |
 
-Fora `src/radar_macro/` e `tests/unit/`, as pastas ainda estão vazias.
+Fora `src/radar_macro/`, `tests/unit/` e `tests/fixtures/`, as pastas ainda estão vazias.
 
 ## Limites do projeto
 
@@ -71,7 +72,7 @@ Os motivos estão em [docs/decisoes.md](docs/decisoes.md). A arquitetura complet
 
 ## Como rodar
 
-Ainda não há pipeline para rodar. O que dá para executar hoje é o lint e o teste, com Python 3.12 (PowerShell):
+Ainda não há pipeline completo. O que dá para executar hoje é o lint, os testes e o extrator, com Python 3.12 (PowerShell):
 
 ```
 py -3.12 -m venv .venv
@@ -80,6 +81,32 @@ python -m pip install -e ".[dev]"
 ruff check .
 pytest
 ```
+
+Os testes não acessam a internet: usam respostas gravadas em `tests/fixtures/`.
+
+### Extrator da API SGS
+
+Baixa uma série do Banco Central para o período pedido. Este comando acessa a API de verdade:
+
+```
+python -m radar_macro.extract --serie 12 --inicio 2000-01-01 --fim 2026-12-01 --saida data/raw/
+```
+
+| Opção | O que é |
+|---|---|
+| `--serie` | Código da série no SGS: 11 (Selic), 12 (CDI), 433 (IPCA) ou 1 (dólar comercial, venda) |
+| `--inicio` e `--fim` | Período, em `aaaa-mm-dd`, com as duas datas incluídas |
+| `--saida` | Pasta onde os arquivos são gravados |
+
+A API aceita no máximo 10 anos por consulta em séries diárias, então o período é dividido em janelas. Cada janela vira um arquivo, com o JSON exatamente como a API devolveu:
+
+```
+data/raw/sgs/serie=12/extraido_em=2026-12-10/2000-01-01_2009-12-31.json
+data/raw/sgs/serie=12/extraido_em=2026-12-10/2010-01-01_2019-12-31.json
+data/raw/sgs/serie=12/extraido_em=2026-12-10/2020-01-01_2026-12-01.json
+```
+
+A pasta `data/` fica fora do Git. Erro passageiro da API (429, 5xx ou timeout) é repetido até 4 vezes, com espera crescente. Se a extração falhar, o comando termina com código de saída 1.
 
 ## Licença
 
