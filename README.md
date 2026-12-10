@@ -36,7 +36,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
 | CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
-| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker e migrações SQL. Carga e checks de qualidade ainda planejados |
+| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker, migrações SQL e carga dos JSONs brutos. Checks de qualidade ainda planejados |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
@@ -150,6 +150,24 @@ Ele lê os arquivos de `sql/migrations/` em ordem de número, aplica os que falt
 | `003_series.sql` | As quatro séries do projeto em `staging.serie` |
 
 Migração já aplicada não é editada: uma mudança no banco entra como um arquivo novo, com o número seguinte.
+
+### Carga
+
+Lê os JSONs que o extrator gravou e os coloca em `staging.valor_serie`:
+
+```
+python -m radar_macro.load --entrada data/raw/
+```
+
+A saída diz quantos arquivos e pontos foram lidos e quantas linhas foram inseridas ou alteradas:
+
+```
+INFO 3 arquivo(s), 6759 ponto(s) lido(s), 6759 inserido(s) ou alterado(s)
+```
+
+Repetir o comando não muda o banco: a segunda execução termina com `0 inserido(s) ou alterado(s)`. Se o BCB revisar um valor e ele vier diferente em uma extração mais nova, só essa linha é atualizada.
+
+Todos os arquivos são validados antes de qualquer gravação, e a gravação acontece em uma única transação. Um arquivo fora do formato ou uma série sem cadastro em `staging.serie` interrompe a carga com código de saída 1, sem gravar nada.
 
 ## Licença
 
