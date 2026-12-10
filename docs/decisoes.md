@@ -68,3 +68,10 @@ Modelo:
 - Decisão: chamar a API de verdade uma vez para as séries 11, 12, 433 e 1, gravar as respostas pequenas em `tests/fixtures/` sem editar e fazer os testes lerem esses arquivos. As respostas de erro (período sem valores, série inexistente, janela acima de 10 anos) também foram gravadas.
 - Alternativas: escrever os exemplos à mão, descartado porque o teste passaria a conferir o que se imagina da API e não o que ela devolve. Chamar a API dentro dos testes, descartado porque o CI falharia sempre que o BCB estivesse lento ou fora do ar.
 - Consequência: os testes rodam sem rede e dão sempre o mesmo resultado. Em troca, não percebem se o BCB mudar o formato; para isso é preciso regravar os arquivos. O que as chamadas mostraram está em `tests/fixtures/README.md`.
+
+## 009 — Janelas de 10 anos, seguidas e sem sobreposição (2026-12-10)
+
+- Contexto: a API SGS recusa, com erro 406, consultas de séries diárias que passem de 10 anos. A carga histórica do CDI cobre mais de 25 anos.
+- Decisão: a função `gerar_janelas` divide o período em janelas seguidas, com as duas pontas incluídas. Cada janela vai da data inicial até a véspera do mesmo dia dez anos depois (01/01/2010 a 31/12/2019), e a seguinte começa no dia seguinte.
+- Alternativas: usar o limite inteiro que a API aceita (01/01/2010 a 01/01/2020), descartado porque deixaria cada consulta encostada em um limite medido por tentativa, sem documentação. Janelas com um dia de sobreposição, descartado porque o mesmo ponto viria duas vezes. Dividir por ano civil, descartado porque faria 27 consultas onde 3 bastam.
+- Consequência: um período de 10 anos e um dia vira duas consultas, embora a API aceitasse uma só. A mesma divisão é usada para séries mensais, que não têm o limite: custa algumas consultas a mais e evita uma regra por tipo de série.
