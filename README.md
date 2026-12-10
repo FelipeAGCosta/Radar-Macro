@@ -2,7 +2,7 @@
 
 Pipeline de dados de estudo com indicadores públicos do Banco Central do Brasil: Selic, CDI, IPCA e câmbio.
 
-> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa pode ser rodada à mão, por comando. No Airflow local em Docker (Marco 3, em andamento), a DAG `bcb_daily` encadeia as quatro etapas em dia útil. A DAG da carga histórica, AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
+> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa pode ser rodada à mão, por comando. No Airflow local em Docker (Marco 3, em andamento), a DAG `bcb_daily` encadeia as quatro etapas em dia útil e a `bcb_backfill` faz a carga histórica de uma série. AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | CI no GitHub Actions (`ruff check` e `pytest`, com um PostgreSQL descartável para os testes de integração) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
 | Banco local e carga idempotente | Implementado: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos por upsert e checks de qualidade, com testes de integração no CI |
-| Orquestração com Airflow em Docker | Em andamento: Airflow 3.4.0 em Docker com LocalExecutor e a DAG `bcb_daily` (extração, dado bruto em pasta local, carga e checks, em dia útil às 20h). Faltam a DAG da carga histórica e o teste das DAGs no CI |
+| Orquestração com Airflow em Docker | Em andamento: Airflow 3.4.0 em Docker com LocalExecutor, a DAG `bcb_daily` (extração, dado bruto em pasta local, carga e checks, em dia útil às 20h) e a DAG `bcb_backfill` (carga histórica de uma série, com uma task de extração por janela de 10 anos). Falta o teste das DAGs no CI |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
 | Painel no Power BI | Planejado |
@@ -204,7 +204,7 @@ Código de saída: 0 sem problemas, 1 com algum problema, 2 quando não foi poss
 
 ### Airflow local
 
-O Airflow é o orquestrador: o programa que agenda e encadeia as etapas acima. Cada fluxo é descrito em uma DAG, um arquivo Python da pasta `dags/`. Hoje existe a `bcb_daily`.
+O Airflow é o orquestrador: o programa que agenda e encadeia as etapas acima. Cada fluxo é descrito em uma DAG, um arquivo Python da pasta `dags/`. Hoje existem a `bcb_daily` e a `bcb_backfill`.
 
 Roda em Docker, na versão 3.4.0, com os serviços adaptados do `docker-compose.yaml` oficial dessa versão. A variante é a do LocalExecutor, em que as tasks rodam na mesma máquina do agendador: saíram o Redis, o worker Celery e o Flower. O Docker Desktop precisa de pelo menos 4 GB de memória.
 
@@ -239,7 +239,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-A primeira vez baixa a imagem do Airflow e leva alguns minutos. O `ps` deve mostrar seis serviços como `healthy`. A interface fica em http://127.0.0.1:8080, com o usuário `admin` e a senha que você definiu. A lista de DAGs mostra a `bcb_daily`, pausada.
+A primeira vez baixa a imagem do Airflow e leva alguns minutos. O `ps` deve mostrar seis serviços como `healthy`. A interface fica em http://127.0.0.1:8080, com o usuário `admin` e a senha que você definiu. A lista mostra as duas DAGs, pausadas. Um arquivo novo em `dags/` pode levar até 5 minutos para aparecer.
 
 | Serviço | Papel |
 |---|---|
@@ -288,6 +288,28 @@ Ao ser ligada, ela roda uma vez, referente ao último horário agendado que já 
 O período buscado termina no dia a que a execução se refere, e não no dia em que ela de fato roda: reprocessar uma execução antiga refaz o mesmo período e reescreve os mesmos arquivos. Repetir não muda o banco, porque o upsert só altera a linha cujo valor veio diferente.
 
 Uma task que falha é tentada mais 3 vezes, com 5 minutos de espera. Check de qualidade reprovado e arquivo fora do formato são exceção: falham de uma vez, porque repetir daria o mesmo resultado.
+
+### DAG `bcb_backfill`
+
+Faz a carga histórica de uma série. Não tem agendamento: roda quando é disparada, com três parâmetros.
+
+| Parâmetro | O que é | Padrão |
+|---|---|---|
+| `serie` | Código da série: 1, 11, 12 ou 433 | 12 |
+| `inicio` | Primeiro dia do período, em `aaaa-mm-dd` | `1980-01-01` |
+| `fim` | Último dia do período, em `aaaa-mm-dd` | O dia da execução |
+
+O período é dividido em janelas de até 10 anos, e o Airflow cria uma task `extract` para cada janela (dynamic task mapping). De 1980 até 2026 são 5. Depois vêm as mesmas `save_raw`, `load_staging` e `quality_checks` da `bcb_daily`.
+
+```
+plan_windows ──► extract (uma por janela) ──► save_raw ──► load_staging ──► quality_checks
+```
+
+Para carregar o histórico completo, ligue a DAG na interface e dispare uma execução para cada série. O botão de disparo abre um formulário com os três parâmetros: basta trocar a série e deixar as datas como estão. As execuções entram em fila e rodam uma de cada vez, com no máximo duas tasks ao mesmo tempo.
+
+Série fora da lista ou data fora do formato são recusadas já no disparo. Início depois do fim falha na primeira task, sem novas tentativas.
+
+O `quality_checks` confere a série inteira que está no banco, e não só o período carregado. Carregar apenas um trecho antigo de uma série que ainda não tem dados recentes reprova no check de última data.
 
 ## Licença
 

@@ -3,10 +3,15 @@ from datetime import timedelta
 import pendulum
 from airflow.sdk import dag, task
 
-from bcb_tasks import FUSO, data_de_referencia, load_staging, quality_checks, save_raw
+from bcb_tasks import (
+    FUSO,
+    SERIES,
+    data_de_referencia,
+    load_staging,
+    quality_checks,
+    save_raw,
+)
 from radar_macro.cliente_sgs import ClienteSGS
-
-SERIES = [1, 11, 12, 433]
 
 # A API devolve o ponto mensal de cada mês que a janela toca. O IPCA de um mês só é publicado
 # por volta do dia 10 do mês seguinte: se sair depois disso, uma janela de 10 dias já não toca
@@ -41,7 +46,7 @@ def extract() -> list[dict]:
 )
 def bcb_daily():
     arquivos = save_raw(extract())
-    load_staging(arquivos) >> quality_checks(SERIES)
+    load_staging(arquivos) >> quality_checks(arquivos)
 
 
 bcb_daily()
