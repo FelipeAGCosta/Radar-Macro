@@ -36,7 +36,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
 | CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
-| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker. Migrações, carga e checks de qualidade ainda planejados |
+| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker e migrações SQL. Carga e checks de qualidade ainda planejados |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
@@ -60,7 +60,7 @@ A tabela é atualizada no mesmo PR que entrega cada etapa.
 | `powerbi/` | Arquivo `.pbix` e capturas do painel |
 | `docs/` | Contexto, arquitetura e registro de decisões |
 
-Fora `src/radar_macro/`, `tests/unit/` e `tests/fixtures/`, as pastas ainda estão vazias.
+Fora `src/radar_macro/`, `sql/migrations/`, `tests/unit/` e `tests/fixtures/`, as pastas ainda estão vazias.
 
 ## Limites do projeto
 
@@ -132,6 +132,24 @@ docker compose ps
 O `ps` deve mostrar o serviço `postgres` como `healthy`. Para parar, `docker compose down`: os dados ficam guardados em um volume do Docker e voltam no próximo `up`.
 
 Usuário, senha e nome do banco valem só na primeira vez que o banco é criado. Mudar esses valores depois não altera um banco que já existe.
+
+### Migrações
+
+Com o banco no ar, este comando cria os schemas e as tabelas:
+
+```
+python -m radar_macro.migrate
+```
+
+Ele lê os arquivos de `sql/migrations/` em ordem de número, aplica os que faltam e anota cada um na tabela `schema_migrations`. Rodar de novo não faz nada: a saída é `nenhuma migração pendente`.
+
+| Arquivo | O que cria |
+|---|---|
+| `001_schemas.sql` | Os schemas `raw`, `staging` e `marts` |
+| `002_staging.sql` | `staging.serie` e `staging.valor_serie`, com chave primária `(serie_codigo, data)` |
+| `003_series.sql` | As quatro séries do projeto em `staging.serie` |
+
+Migração já aplicada não é editada: uma mudança no banco entra como um arquivo novo, com o número seguinte.
 
 ## Licença
 
