@@ -75,3 +75,10 @@ Modelo:
 - Decisão: a função `gerar_janelas` divide o período em janelas seguidas, com as duas pontas incluídas. Cada janela vai da data inicial até a véspera do mesmo dia dez anos depois (01/01/2010 a 31/12/2019), e a seguinte começa no dia seguinte.
 - Alternativas: usar o limite inteiro que a API aceita (01/01/2010 a 01/01/2020), descartado porque deixaria cada consulta encostada em um limite medido por tentativa, sem documentação. Janelas com um dia de sobreposição, descartado porque o mesmo ponto viria duas vezes. Dividir por ano civil, descartado porque faria 27 consultas onde 3 bastam.
 - Consequência: um período de 10 anos e um dia vira duas consultas, embora a API aceitasse uma só. A mesma divisão é usada para séries mensais, que não têm o limite: custa algumas consultas a mais e evita uma regra por tipo de série.
+
+## 010 — Ponto da série com Pydantic, `date` e `Decimal` (2026-12-10)
+
+- Contexto: a API SGS devolve data e valor como texto (`"03/11/2026"`, `"0.050788"`). O resto do pipeline precisa de tipos de verdade, e uma resposta fora do formato deve parar a carga em vez de entrar no banco.
+- Decisão: o modelo `PontoSerie`, em Pydantic 2, converte a data `dd/MM/aaaa` em `date` e o valor em `Decimal`. A função `ler_pontos` valida o corpo inteiro de uma resposta. Valor que chegue como número de ponto flutuante é recusado.
+- Alternativas: `float` para o valor, descartado porque não representa exatamente a maioria das frações decimais, e o erro cresce ao acumular taxas diárias por anos. Converter à mão com `dict` e `strptime`, descartado porque cada erro de formato exigiria um `if` próprio e a mensagem de erro ficaria por minha conta. `dataclass` da biblioteca padrão, descartada porque não valida nem converte os campos.
+- Consequência: o Pydantic passa a ser a primeira dependência de execução do projeto. O formato de data aceito é só o brasileiro; data em outro formato é erro, não tentativa de adivinhar. Campos extras que o BCB venha a incluir são ignorados.
