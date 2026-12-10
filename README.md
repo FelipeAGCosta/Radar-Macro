@@ -2,7 +2,7 @@
 
 Pipeline de dados de estudo com indicadores públicos do Banco Central do Brasil: Selic, CDI, IPCA e câmbio.
 
-> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa é um comando rodado à mão. Airflow, AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
+> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa é um comando rodado à mão. O Airflow já sobe em Docker (início do Marco 3), mas ainda sem nenhuma DAG: por enquanto ele não orquestra nada. AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | CI no GitHub Actions (`ruff check` e `pytest`, com um PostgreSQL descartável para os testes de integração) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
 | Banco local e carga idempotente | Implementado: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos por upsert e checks de qualidade, com testes de integração no CI |
-| Orquestração com Airflow em Docker | Planejado |
+| Orquestração com Airflow em Docker | Em andamento: o Airflow 3.4.0 sobe em Docker com LocalExecutor e enxerga o pacote `radar_macro`. As DAGs ainda não existem |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
 | Painel no Power BI | Planejado |
@@ -126,14 +126,16 @@ PGDATABASE=radar_macro
 
 Use `127.0.0.1` e não `localhost`: no Windows, `localhost` tenta primeiro o endereço IPv6, onde o banco não está, e cada conexão demora cerca de 2 segundos a mais.
 
+O mesmo `docker-compose.yaml` descreve o Airflow, e o Compose confere as variáveis do arquivo inteiro antes de subir qualquer serviço. Por isso o `.env` também precisa das quatro variáveis da seção "Airflow local", abaixo, mesmo para subir só o banco.
+
 Depois:
 
 ```
-docker compose up -d --wait
+docker compose up -d --wait postgres
 docker compose ps
 ```
 
-O `ps` deve mostrar o serviço `postgres` como `healthy`. Para parar, `docker compose down`: os dados ficam guardados em um volume do Docker e voltam no próximo `up`.
+O `ps` deve mostrar o serviço `postgres` como `healthy`. Sem o nome do serviço no fim, o `up` sobe também o Airflow. Para parar, `docker compose down`: os dados ficam guardados em um volume do Docker e voltam no próximo `up`.
 
 Usuário, senha e nome do banco valem só na primeira vez que o banco é criado. Mudar esses valores depois não altera um banco que já existe.
 
@@ -199,6 +201,61 @@ ERROR 1 problema(s) de qualidade
 ```
 
 Código de saída: 0 sem problemas, 1 com algum problema, 2 quando não foi possível conferir (banco fora do ar ou série sem cadastro).
+
+### Airflow local
+
+O Airflow é o orquestrador: o programa que vai agendar e encadear as etapas acima. Por enquanto ele só sobe. As DAGs, que são a descrição de cada fluxo, ainda não existem.
+
+Roda em Docker, na versão 3.4.0, com os serviços adaptados do `docker-compose.yaml` oficial dessa versão. A variante é a do LocalExecutor, em que as tasks rodam na mesma máquina do agendador: saíram o Redis, o worker Celery e o Flower. O Docker Desktop precisa de pelo menos 4 GB de memória.
+
+Acrescente ao `.env` as quatro variáveis abaixo:
+
+```
+AIRFLOW_DB_PASSWORD=
+AIRFLOW_JWT_SECRET=
+AIRFLOW_FERNET_KEY=
+AIRFLOW_ADMIN_PASSWORD=
+```
+
+| Variável | Para que serve |
+|---|---|
+| `AIRFLOW_DB_PASSWORD` | Senha do banco de metadados do Airflow. Só letras e números, porque ela entra em uma URL |
+| `AIRFLOW_JWT_SECRET` | Segredo que assina os tokens trocados entre os contêineres do Airflow e os do login na interface |
+| `AIRFLOW_FERNET_KEY` | Chave que cifra as senhas que o Airflow guarda no banco de metadados |
+| `AIRFLOW_ADMIN_PASSWORD` | Senha do usuário `admin` da interface |
+
+Este comando sorteia os quatro valores e imprime as linhas prontas para colar no arquivo:
+
+```
+python -c "import base64, os, secrets; print('AIRFLOW_DB_PASSWORD=' + secrets.token_hex(16)); print('AIRFLOW_JWT_SECRET=' + secrets.token_urlsafe(48)); print('AIRFLOW_FERNET_KEY=' + base64.urlsafe_b64encode(os.urandom(32)).decode()); print('AIRFLOW_ADMIN_PASSWORD=' + secrets.token_urlsafe(12))"
+```
+
+Duas variáveis são opcionais: `AIRFLOW_ADMIN_USER` (padrão `admin`) e `AIRFLOW_PORT` (padrão `8080`). A senha do banco de metadados e o usuário da interface valem só na primeira subida: mudar o `.env` depois não altera o que já foi criado.
+
+Depois:
+
+```
+docker compose up -d --build --wait
+docker compose ps
+```
+
+A primeira vez baixa a imagem do Airflow e leva alguns minutos. O `ps` deve mostrar seis serviços como `healthy`. A interface fica em http://127.0.0.1:8080, com o usuário `admin` e a senha que você definiu. A lista de DAGs aparece vazia.
+
+| Serviço | Papel |
+|---|---|
+| `airflow-apiserver` | Interface web e API, publicada só na própria máquina |
+| `airflow-scheduler` | Decide o que roda e quando. Com o LocalExecutor, é ele que executa as tasks |
+| `airflow-dag-processor` | Lê os arquivos de `dags/` e registra as DAGs |
+| `airflow-triggerer` | Acompanha tasks que esperam um evento externo. As DAGs do projeto não usam |
+| `airflow-init` | Roda uma vez e termina: cria as tabelas de metadados e o usuário da interface |
+| `airflow-db` | PostgreSQL com os metadados do Airflow, separado do banco de dados do projeto |
+| `postgres` | O banco de dados do projeto, da seção "Banco local" |
+
+A imagem do Airflow é estendida pelo `Dockerfile`, que instala o pacote `radar_macro`. As pastas `dags/` e `src/` são montadas nos contêineres: editar uma DAG ou o código do pacote não exige reconstruir a imagem. Mudar as dependências no `pyproject.toml` exige (`docker compose build`).
+
+Dentro dos contêineres, o banco de dados do projeto é alcançado em `postgres:5432`, e não em `127.0.0.1:5433`, que é o endereço visto pela sua máquina.
+
+Os serviços voltam sozinhos quando o Docker Desktop é aberto. Para parar tudo, `docker compose down`.
 
 ## Licença
 
