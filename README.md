@@ -36,7 +36,7 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
 | CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
-| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker, migrações SQL e carga dos JSONs brutos. Checks de qualidade ainda planejados |
+| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos e checks de qualidade. Testes com banco ainda planejados |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
@@ -168,6 +168,33 @@ INFO 3 arquivo(s), 6759 ponto(s) lido(s), 6759 inserido(s) ou alterado(s)
 Repetir o comando não muda o banco: a segunda execução termina com `0 inserido(s) ou alterado(s)`. Se o BCB revisar um valor e ele vier diferente em uma extração mais nova, só essa linha é atualizada.
 
 Todos os arquivos são validados antes de qualquer gravação, e a gravação acontece em uma única transação. Um arquivo fora do formato ou uma série sem cadastro em `staging.serie` interrompe a carga com código de saída 1, sem gravar nada.
+
+### Checks de qualidade
+
+Confere o que está em `staging.valor_serie`:
+
+```
+python -m radar_macro.quality
+python -m radar_macro.quality --serie 12
+```
+
+Sem `--serie`, confere todas as séries cadastradas. A opção pode ser repetida.
+
+| Check | O que reprova |
+|---|---|
+| Duplicatas | Mais de uma linha para a mesma série e data |
+| Nulos | Linha sem valor |
+| Faixa plausível | Valor de 1995 em diante fora da faixa da série: 0,001 a 0,5 para Selic e CDI (% ao dia), -2 a 5 para o IPCA (% no mês), 0,5 a 15 para o dólar |
+| Última data | Série sem nenhum valor, ou com o último valor há mais de 10 dias (diária) ou 75 dias (mensal) |
+
+Cada problema sai em uma linha, com a série e o primeiro ponto afetado:
+
+```
+ERROR série 12: 1 valor(es) fora da faixa de 0.001 a 0.5, o primeiro é 13.65 em 2026-11-03
+ERROR 1 problema(s) de qualidade
+```
+
+Código de saída: 0 sem problemas, 1 com algum problema, 2 quando não foi possível conferir (banco fora do ar ou série sem cadastro).
 
 ## Licença
 
