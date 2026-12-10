@@ -1,7 +1,15 @@
-# Segredos locais
+# aie:core:begin
+/.aie/backups/
+/.aie/proposals/
+/.claude/settings.local.json
+/CLAUDE.local.md
+# aie:core:end
+
+# aie:credentials:begin
 .env
 .env.*
 !.env.example
+# aie:credentials:end
 
 # Terraform: estado e variáveis podem conter segredos e IDs da conta
 .terraform/
