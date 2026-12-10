@@ -38,6 +38,9 @@ venv/
 htmlcov/
 *.egg-info/
 
+# Dados baixados pelo extrator
+/data/
+
 # Airflow local
 logs/
 airflow.db
