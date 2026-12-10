@@ -11,6 +11,28 @@ permissions:
 jobs:
   qualidade:
     runs-on: ubuntu-latest
+
+    # Banco descartável: nasce vazio em cada execução e some no fim dela.
+    # Por isso aceita conexão sem senha, e nenhuma senha fica escrita no repositório.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: postgres
+
     steps:
       - uses: actions/checkout@v7
 

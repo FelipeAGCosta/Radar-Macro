@@ -2,7 +2,7 @@
 
 Pipeline de dados de estudo com indicadores públicos do Banco Central do Brasil: Selic, CDI, IPCA e câmbio.
 
-> **Em construção.** Hoje existem a fundação do repositório (Marco 0) e o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local. Banco de dados, Airflow, AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
+> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa é um comando rodado à mão. Airflow, AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
 
 ## Objetivo
 
@@ -34,9 +34,9 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 |---|---|
 | Estrutura do repositório | Implementado |
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
-| CI no GitHub Actions (`ruff check` e `pytest`) | Implementado |
+| CI no GitHub Actions (`ruff check` e `pytest`, com um PostgreSQL descartável para os testes de integração) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
-| Banco local e carga idempotente | Em andamento: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos e checks de qualidade. Testes com banco ainda planejados |
+| Banco local e carga idempotente | Implementado: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos por upsert e checks de qualidade, com testes de integração no CI |
 | Orquestração com Airflow em Docker | Planejado |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
@@ -60,7 +60,7 @@ A tabela é atualizada no mesmo PR que entrega cada etapa.
 | `powerbi/` | Arquivo `.pbix` e capturas do painel |
 | `docs/` | Contexto, arquitetura e registro de decisões |
 
-Fora `src/radar_macro/`, `sql/migrations/`, `tests/unit/` e `tests/fixtures/`, as pastas ainda estão vazias.
+Fora `src/radar_macro/`, `sql/migrations/`, `tests/unit/`, `tests/integration/` e `tests/fixtures/`, as pastas ainda estão vazias.
 
 ## Limites do projeto
 
@@ -72,7 +72,7 @@ Os motivos estão em [docs/decisoes.md](docs/decisoes.md). A arquitetura complet
 
 ## Como rodar
 
-Ainda não há pipeline completo. O que dá para executar hoje é o lint, os testes e o extrator, com Python 3.12 (PowerShell):
+Ainda não há pipeline completo. O que dá para executar hoje é o lint, os testes, o extrator e a carga no banco local, com Python 3.12 (PowerShell):
 
 ```
 py -3.12 -m venv .venv
@@ -83,6 +83,8 @@ pytest
 ```
 
 Os testes não acessam a internet: usam respostas gravadas em `tests/fixtures/`.
+
+Os testes de `tests/integration/` precisam do banco local no ar (seção "Banco local", abaixo). Cada execução cria um banco temporário com nome sorteado, aplica as migrações nele e o apaga no fim, sem tocar nos seus dados. Sem banco disponível, esses testes são pulados na sua máquina; no CI, a falta do banco reprova.
 
 ### Extrator da API SGS
 
@@ -115,12 +117,14 @@ Um PostgreSQL 16 em Docker, na porta 5433 da própria máquina. Precisa do Docke
 Crie um arquivo `.env` na raiz do projeto com as variáveis abaixo e escolha uma senha. O arquivo fica fora do Git.
 
 ```
-PGHOST=localhost
+PGHOST=127.0.0.1
 PGPORT=5433
 PGUSER=radar
 PGPASSWORD=
 PGDATABASE=radar_macro
 ```
+
+Use `127.0.0.1` e não `localhost`: no Windows, `localhost` tenta primeiro o endereço IPv6, onde o banco não está, e cada conexão demora cerca de 2 segundos a mais.
 
 Depois:
 
