@@ -12,7 +12,9 @@ license = "MIT"
 authors = [{ name = "Felipe Costa" }]
 dependencies = [
     "httpx>=0.28",
+    "psycopg[binary]>=3.2",
     "pydantic>=2.14",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
