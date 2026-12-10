@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pendulum
 import psycopg
-from airflow.exceptions import AirflowFailException
 from airflow.sdk import Connection, Variable, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 
 from radar_macro.banco import conectar
 from radar_macro.extract import salvar_bruto
@@ -16,6 +16,7 @@ from radar_macro.quality import checar, ler_do_banco
 logger = logging.getLogger(__name__)
 
 FUSO = pendulum.timezone("America/Sao_Paulo")
+SERIES = [1, 11, 12, 433]
 
 
 def data_de_referencia() -> date:
@@ -89,7 +90,8 @@ def load_staging(arquivos: list[dict]) -> int:
 
 
 @task
-def quality_checks(series: list[int]) -> None:
+def quality_checks(arquivos: list[dict]) -> None:
+    series = sorted({arquivo["serie"] for arquivo in arquivos})
     with conectar_ao_banco() as conexao:
         linhas, periodicidades = ler_do_banco(conexao, series)
 
