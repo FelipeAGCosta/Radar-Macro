@@ -2,7 +2,7 @@
 
 Pipeline de dados de estudo com indicadores públicos do Banco Central do Brasil: Selic, CDI, IPCA e câmbio.
 
-> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa pode ser rodada à mão, por comando. No Airflow local em Docker (Marco 3, em andamento), a DAG `bcb_daily` encadeia as quatro etapas em dia útil e a `bcb_backfill` faz a carga histórica de uma série. AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
+> **Em construção.** Hoje existem a fundação do repositório (Marco 0), o extrator da API do Banco Central (Marco 1), que baixa uma série e salva o JSON bruto em uma pasta local, e a carga desses arquivos em um PostgreSQL local, com checks de qualidade (Marco 2). Cada etapa pode ser rodada à mão, por comando. No Airflow local em Docker (Marco 3), a DAG `bcb_daily` encadeia as quatro etapas em dia útil e a `bcb_backfill` faz a carga histórica de uma série. AWS, camada analítica e painel ainda não foram implementados. Este README separa o que é plano do que já funciona.
 
 ## Objetivo
 
@@ -34,10 +34,10 @@ Airflow local em Docker ──► Amazon S3 (dado bruto)
 |---|---|
 | Estrutura do repositório | Implementado |
 | Pacote Python `radar_macro`, ruff e pytest | Implementado |
-| CI no GitHub Actions (`ruff check` e `pytest`, com um PostgreSQL descartável para os testes de integração) | Implementado |
+| CI no GitHub Actions (`ruff check` e `pytest`, com um PostgreSQL descartável para os testes de integração e o Airflow instalado para o teste das DAGs) | Implementado |
 | Extração da API SGS | Implementado: comando de linha que baixa uma série em janelas de até 10 anos e salva o JSON bruto em pasta local |
 | Banco local e carga idempotente | Implementado: PostgreSQL local em Docker, migrações SQL, carga dos JSONs brutos por upsert e checks de qualidade, com testes de integração no CI |
-| Orquestração com Airflow em Docker | Em andamento: Airflow 3.4.0 em Docker com LocalExecutor, a DAG `bcb_daily` (extração, dado bruto em pasta local, carga e checks, em dia útil às 20h) e a DAG `bcb_backfill` (carga histórica de uma série, com uma task de extração por janela de 10 anos). Falta o teste das DAGs no CI |
+| Orquestração com Airflow em Docker | Implementado: Airflow 3.4.0 em Docker com LocalExecutor, a DAG `bcb_daily` (extração, dado bruto em pasta local, carga e checks, em dia útil às 20h), a DAG `bcb_backfill` (carga histórica de uma série, com uma task de extração por janela de 10 anos) e o teste de carregamento das DAGs no CI |
 | Dado bruto no S3 e PostgreSQL no RDS, via Terraform | Planejado |
 | Camada analítica em SQL | Planejado |
 | Painel no Power BI | Planejado |
@@ -60,7 +60,7 @@ A tabela é atualizada no mesmo PR que entrega cada etapa.
 | `powerbi/` | Arquivo `.pbix` e capturas do painel |
 | `docs/` | Contexto, arquitetura e registro de decisões |
 
-Fora `dags/`, `src/radar_macro/`, `sql/migrations/`, `tests/unit/`, `tests/integration/` e `tests/fixtures/`, as pastas ainda estão vazias.
+As pastas `sql/marts/`, `infra/terraform/` e `powerbi/` ainda estão vazias.
 
 ## Limites do projeto
 
@@ -85,6 +85,8 @@ pytest
 Os testes não acessam a internet: usam respostas gravadas em `tests/fixtures/`.
 
 Os testes de `tests/integration/` precisam do banco local no ar (seção "Banco local", abaixo). Cada execução cria um banco temporário com nome sorteado, aplica as migrações nele e o apaga no fim, sem tocar nos seus dados. Sem banco disponível, esses testes são pulados na sua máquina; no CI, a falta do banco reprova.
+
+Os testes de `tests/dags/` pedem ao Airflow para ler a pasta `dags/` e conferem que as duas DAGs carregam sem erro, com as tasks, a ordem, o agendamento, os parâmetros e os retries esperados. O Airflow não tem suporte ao Windows fora do Docker, então ele não entra no `.venv`: na sua máquina esses testes são pulados, e no CI, onde o Airflow é instalado, a falta dele reprova.
 
 ### Extrator da API SGS
 
